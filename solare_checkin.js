@@ -21,7 +21,7 @@
  * 已领过返回冷却提示，视为正常，不报失败。
  */
 
-const VERSION = "v1";
+const VERSION = "v2";
 const BASE = "https://me.solare.cc/api";
 const UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 " +
@@ -132,27 +132,50 @@ async function request(ctx, method, path, jar, csrf, body) {
   return { status: 0, data: null, text: "", error: "无可用 HTTP 客户端" };
 }
 
+async function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+/** 带重试的请求：网络错误/超时/空响应时重发一次 */
+async function reqRetry(ctx, method, path, jar, csrf, body, tries) {
+  const n = tries || 2;
+  let r;
+  for (let i = 0; i < n; i++) {
+    r = await request(ctx, method, path, jar, csrf, body);
+    if (r.status !== 0) return r;
+    if (i < n - 1) await sleep(3000);
+  }
+  return r;
+}
+
 async function checkinOne(ctx, login, password) {
   const jar = {};
   // 1. 游客会话取 csrf
-  let r = await request(ctx, "get", "/session", jar);
+  let r = await reqRetry(ctx, "get", "/session", jar);
   if (r.status !== 200 || !r.data || !r.data.csrf) {
     return { ok: false, name: login, msg: "会话接口失败 " + (r.error || "HTTP " + r.status) };
   }
   // 2. 登录
-  r = await request(ctx, "post", "/auth/login", jar, r.data.csrf, { login, password });
+  r = await reqRetry(ctx, "post", "/auth/login", jar, r.data.csrf, { login, password });
   if (r.status !== 200 || !r.data || !r.data.user) {
     const e = (r.data && r.data.error) || r.error || "HTTP " + r.status;
     return { ok: false, name: login, msg: "登录失败：" + e };
   }
   const name = r.data.user.username || login;
   // 3. 登录后刷新 csrf
-  r = await request(ctx, "get", "/session", jar);
-  const csrf = r.data && r.data.csrf;
-  const sun = r.data && r.data.user ? r.data.user.sun : "?";
+  r = await reqRetry(ctx, "get", "/session", jar);
+  let csrf = r.data && r.data.csrf;
+  let sun = r.data && r.data.user ? r.data.user.sun : "?";
   if (!csrf) return { ok: false, name, msg: "登录后取 csrf 失败" };
-  // 4. 签到
-  r = await request(ctx, "post", "/billing/daily", jar, csrf, {});
+  // 4. 签到（session 过期自动刷新 csrf 重试一次）
+  r = await reqRetry(ctx, "post", "/billing/daily", jar, csrf, {});
+  if (r.status !== 200 && /expired|session/i.test((r.data && r.data.error) || r.error || "")) {
+    const s2 = await reqRetry(ctx, "get", "/session", jar);
+    if (s2.data && s2.data.csrf) {
+      csrf = s2.data.csrf;
+      if (s2.data.user) sun = s2.data.user.sun;
+      await sleep(2000);
+      r = await reqRetry(ctx, "post", "/billing/daily", jar, csrf, {});
+    }
+  }
   if (r.status === 200 && r.data && r.data.claimed) {
     const amt = r.data.claimed.amount != null ? r.data.claimed.amount : "?";
     return { ok: true, claimed: true, name, msg: "签到成功 +" + amt + " Sun（原余额 " + sun + "）" };
@@ -182,6 +205,7 @@ export default async function (ctx) {
     } catch (e) {
       results.push({ ok: false, name: login, msg: "异常：" + String(e && e.message ? e.message : e) });
     }
+    if (results.length < pairs.length) await sleep(2500); // 错开双号，降低同刻并发抖动
   }
   const failed = results.filter((r) => !r.ok);
   const claimed = results.filter((r) => r.claimed);
