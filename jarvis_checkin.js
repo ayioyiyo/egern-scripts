@@ -5,45 +5,53 @@
 
 const BASE = "https://jarvisai.to";
 
-function readAccounts() {
-  const raw = ($environment && $environment.JARVIS_ACCOUNTS) || "";
+function readAccounts(ctx) {
+  // Egern schedule scripts receive variables through ctx.env.
+  const raw = ctx && ctx.env && ctx.env.JARVIS_ACCOUNTS
+    ? String(ctx.env.JARVIS_ACCOUNTS).trim()
+    : "";
   return raw.split(",").map(x => x.trim()).filter(Boolean).map(x => {
     const i = x.indexOf(":");
     return i > 0 ? { email: x.slice(0, i).trim(), password: x.slice(i + 1) } : null;
   }).filter(x => x && x.email && x.password);
 }
 
-async function request(path, method, body, token) {
-  const headers = { "Content-Type": "application/json", "Origin": BASE, "Referer": BASE + "/" };
+async function request(ctx, path, method, body, token) {
+  const headers = { Accept: "application/json", "Content-Type": "application/json", "Origin": BASE, "Referer": BASE + "/" };
   if (token) headers.Authorization = "Bearer " + token;
-  const resp = await $task.fetch({
-    url: BASE + path, method, headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    timeout: 30000
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  if (!ctx || !ctx.http || typeof ctx.http[method.toLowerCase()] !== "function") {
+    throw new Error("EGERN_HTTP_UNAVAILABLE");
+  }
+  const resp = await ctx.http[method.toLowerCase()](BASE + path, {
+    headers, body: payload, timeout: 30000, redirect: "manual"
   });
+  const statusCode = Number(resp.status || resp.statusCode || 0);
+  let text = "";
+  try { text = await resp.text(); } catch (_) {}
   let json;
-  try { json = JSON.parse(resp.body || "{}"); }
-  catch (_) { throw new Error("HTTP_" + resp.statusCode + "_BAD_JSON"); }
-  if (resp.statusCode < 200 || resp.statusCode >= 300)
-    throw new Error("HTTP_" + resp.statusCode + "_CODE_" + (json.code || "unknown"));
+  try { json = JSON.parse(text || "{}"); }
+  catch (_) { throw new Error("HTTP_" + statusCode + "_BAD_JSON"); }
+  if (statusCode < 200 || statusCode >= 300)
+    throw new Error("HTTP_" + statusCode + "_CODE_" + (json.code || "unknown"));
   if (json.code !== undefined && json.code !== 0) throw new Error("API_CODE_" + json.code);
   return json.data !== undefined ? json.data : json;
 }
 
-async function runAccount(account, index) {
+async function runAccount(ctx, account, index) {
   try {
-    const login = await request("/api/v1/auth/login", "POST", {
+    const login = await request(ctx, "/api/v1/auth/login", "POST", {
       email: account.email, password: account.password
     });
     if (!login.access_token) throw new Error("LOGIN_NO_TOKEN");
     const token = login.access_token;
-    const status = await request("/perks/api/status", "GET", undefined, token);
+    const status = await request(ctx, "/perks/api/status", "GET", undefined, token);
     const checkin = status.checkin || {};
     if (checkin.done === true) {
       console.log("Account " + index + ": already checked in; streak " + (checkin.streak || 0) + ".");
       return;
     }
-    const result = await request("/perks/api/checkin", "POST", {}, token);
+    const result = await request(ctx, "/perks/api/checkin", "POST", {}, token);
     console.log("Account " + index + ": check-in request completed; streak " + (result.streak || "unknown") + ".");
   } catch (e) {
     // Never log credentials, access tokens, or full server responses.
@@ -51,13 +59,18 @@ async function runAccount(account, index) {
   }
 }
 
-(async () => {
-  const accounts = readAccounts();
+export default async function (ctx) {
+  const accounts = readAccounts(ctx);
   if (!accounts.length) {
-    console.log("Missing JARVIS_ACCOUNTS. Set it in Egern's local script environment.");
-    $done();
-    return;
+    const message = "Missing JARVIS_ACCOUNTS. Add it under this schedule's env settings.";
+    console.log(message);
+    if (ctx && typeof ctx.notify === "function") {
+      try { ctx.notify({ title: "Jarvis check-in", body: message }); } catch (_) {}
+    }
+    return { ok: false, error: "no accounts" };
   }
-  for (let i = 0; i < accounts.length; i++) await runAccount(accounts[i], i + 1);
-  $done();
-})();
+  for (let i = 0; i < accounts.length; i++) {
+    await runAccount(ctx, accounts[i], i + 1);
+  }
+  return { ok: true, accounts: accounts.length };
+}

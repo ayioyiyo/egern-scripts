@@ -4,14 +4,22 @@
 
 ## 配置
 
-1. 在 Egern 添加定时脚本，脚本 URL 使用本仓库 Raw 文件链接：
-   `https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js`
-2. 在计划任务里配置环境变量 `JARVIS_ACCOUNTS`，格式为 `邮箱:密码`；多账号用英文逗号分隔：
-   `email1:password1,email2:password2`
-3. 建议设为每天 09:10 运行，并添加直连规则：`DOMAIN-SUFFIX,jarvisai.to,DIRECT`。
-4. 先手动运行一次，确认 Egern 通知显示正常，再启用定时。
+2. 在**这个计划任务**的 `env` 设置中加入 `JARVIS_ACCOUNTS`。只配置全局环境变量或脚本存储变量不会传给计划任务。配置示例：
 
-凭据必须保存在 Egern 的本地计划任务环境变量中。不要写进 YAML、脚本、GitHub 文件或公开订阅链接。
+   ```yaml
+   scriptings:
+     - schedule:
+         name: "Jarvis 签到"
+         cron: "10 9 * * *"
+         script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js"
+         timeout: 120
+         env:
+           JARVIS_ACCOUNTS: "你的邮箱:你的密码"
+   ```
+
+   两个账号时，`JARVIS_ACCOUNTS` 的值格式是 `邮箱1:密码1,邮箱2:密码2`。环境变量放在 `schedule` 项目下，不要写到仓库文件或公开配置中。
+3. 添加直连规则：`DOMAIN-SUFFIX,jarvisai.to,DIRECT`，并确保它排在代理规则之前。
+4. 保存后手动运行一次；正常时会显示今日已签到或签到结果。确认后保留每天 09:10 的计划。
 
 ## 行为
 
