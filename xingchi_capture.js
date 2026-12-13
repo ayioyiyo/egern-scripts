@@ -125,15 +125,24 @@ function deleteRaw(ctx, key) {
   } catch (e) {}
 }
 
+function parseSwitch(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  var s = String(value).trim().toLowerCase();
+  if (s === "on" || s === "1" || s === "true" || s === "yes") return true;
+  if (s === "off" || s === "0" || s === "false" || s === "no") return false;
+  return null;
+}
+
 function readSwitch(ctx) {
-  var envValue = ctx && ctx.env && ctx.env.XINGCHI_CAPTURE !== undefined
-    ? String(ctx.env.XINGCHI_CAPTURE).trim().toLowerCase()
-    : "";
-  if (envValue) return envValue !== "off" && envValue !== "0" && envValue !== "false";
-  var v = readRaw(ctx, ENABLE_KEY);
-  if (v === null || v === undefined) return true;
-  var s = String(v).trim().toLowerCase();
-  return s !== "0" && s !== "false";
+  // Profile env_schema is the user-facing control. Mirror its explicit value
+  // into local storage so the choice survives script contexts without ctx.env.
+  var envValue = ctx && ctx.env ? parseSwitch(ctx.env.XINGCHI_CAPTURE) : null;
+  if (envValue !== null) {
+    writeRaw(ctx, envValue ? "1" : "0", ENABLE_KEY);
+    return envValue;
+  }
+  var stored = parseSwitch(readRaw(ctx, ENABLE_KEY));
+  return stored === null ? true : stored;
 }
 
 function loadState(ctx, email) {
