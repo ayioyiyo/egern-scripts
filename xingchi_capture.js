@@ -1,30 +1,20 @@
 /**
  * 星驰API 令牌抓取 · Egern / Loon / Surge / QX
- * 【版本 v11 · 实测可用路径 + 账号隔离】
+ * 【版本 v12 · 账号隔离、首次提示、接管后自动停抓】
  *
- * ## 为什么改回「抄令牌」而不是 v10 的「自己刷新接管」
- * v10 抓到 refresh_token 后，会在脚本里**自己发一个 /auth/refresh 请求**换取独立令牌。
- * 实测：Egern 的响应脚本里发 HTTP 请求不生效（静默失败），于是什么都没保存，
- * 表现为「v10 完全抓不到，连通知都没有」。
- * v11 回到 v9 那条**已被验证能抓到**的路径：只读、不发请求。
+ * v12 修复重复提示：首次保存账号令牌时提示一次；浏览器在接管前轮换 RT 时只静默更新。
+ * 签到脚本成功刷新并把 seed_from_browser 设为 false 后，本脚本忽略该账号的后续浏览器请求。
+ * 用户重新登录时重新捕获该账号令牌，并提示一次；不依赖手动开关来停止常规重复捕获。
  *
- * ## v11 相比 v9 修掉的两个真 bug
- * 1. **余额串号 / 双账号互相覆盖**
- *    v9 的 emailFromToken 依赖 atob()/Buffer，Egern 的 QuickJS 里两者都没有，
- *    解码必然抛异常 → 回退成「上次存的邮箱」。单账号碰巧对，双账号把 A 的令牌写进 B 的键。
- *    v11 用纯 JS 解码，邮箱永远从令牌本身取；取不到就不写（绝不瞎猜）。
- * 2. **写全局键 xingchi_auth:captured**
- *    v9 每抓一次覆盖它，双账号时它只代表最后一个账号。
- *    v11 只写 xingchi_auth:<email>，并主动清除这个旧键。
+ * v11 说明：捕获脚本只读取真实浏览器登录/续期响应，不自行发 refresh 请求。
+ * Egern 响应脚本里发 HTTP 请求曾静默失败，因此令牌轮换由定时签到脚本负责。
+ * 每个账号按 JWT 邮箱独立存储，避免双账号串号；没有可验证邮箱时不会写入。
  *
- * ## 「浏览器退出就断」怎么解决
- * v11 抓到的令牌只是**种子**，并标记 seed_from_browser=true。
- * 签到脚本第一次跑时会**立刻主动刷新一次**，换来服务端新签发的 RT；
- * 从此签到方持有一条独立链，浏览器那份变成过期值 ——
- * 你之后在浏览器退出，服务端撤销的是它自己那份旧 RT，与签到无关。
+ * 首次捕获后，签到脚本第一次运行会立刻 refresh RT，建立自己的令牌链。
+ * 浏览器后续退出或会话过期不会影响已接管的签到链。若签到链失效，重新登录即可重新捕获。
  */
 
-var VERSION = "v11";
+var VERSION = "v12";
 var AUTH_PREFIX = "xingchi_auth:";
 var LEGACY_KEY = "xingchi_auth:captured"; // v9 全局键，仅用于清理
 var REGISTRY_KEY = "xingchi_accounts";
@@ -268,17 +258,15 @@ function harvest(ctx, url, headers, respBody, phase) {
   if (phase === "request" && !email) return { changed: false, email: "" };
 
   if (!email) {
-    // 响应体里只有 RT 且没有可解邮箱的 AT：这次先不写，等下一次带 AT 的请求
-    notifyUser(
-      ctx,
-      "星驰抓取 · 暂未保存",
-      "抓到了令牌但解不出账号邮箱，为避免写错账号，本次跳过。" +
-        "（下次正常访问站点带登录态时会再抓一次）"
-    , true);
+    // Do not notify repeatedly for responses without a decodable account token.
     return { changed: false, email: "" };
   }
 
   var prev = loadState(ctx, email) || {};
+  var isLogin = url.indexOf("/api/v1/auth/login") >= 0;
+  // Once the scheduled check-in script has rotated this account into its own
+  // token chain, ignore browser refreshes. A later explicit login can re-seed it.
+  if (prev.seed_from_browser === false && !isLogin) return { changed: false, email: email };
   var next = {
     access_token: at || String(prev.access_token || ""),
     refresh_token: rt || String(prev.refresh_token || ""),
@@ -295,27 +283,30 @@ function harvest(ctx, url, headers, respBody, phase) {
 
   var changed = false;
   if (next.access_token !== String(prev.access_token || "")) changed = true;
-  if (rt && next.refresh_token !== String(prev.refresh_token || "")) {
-    changed = true;
-    // 抓到的 RT 来自浏览器：标记为种子，让签到脚本第一次跑就主动轮换、脱离浏览器
-    next.seed_from_browser = true;
-  }
-  if (prev.seed_from_browser) next.seed_from_browser = true;
+  if (rt && next.refresh_token !== String(prev.refresh_token || "")) changed = true;
+  // A manual browser login starts a new seed. Browser refreshes update the
+  // seed silently until the scheduled check-in script takes over the chain.
+  if (isLogin && rt) next.seed_from_browser = true;
+  else if (rt && next.refresh_token !== String(prev.refresh_token || "")) next.seed_from_browser = true;
+  else if (prev.seed_from_browser) next.seed_from_browser = true;
 
   if (!changed) return { changed: false, email: email };
 
+  var firstCapture = !prev.refresh_token && !!next.refresh_token;
+  var freshLoginAfterTakeover = isLogin && prev.seed_from_browser === false;
   writeRaw(ctx, JSON.stringify(next), AUTH_PREFIX + email);
   registerAccount(ctx, email);
 
-  var bits = [];
-  if (next.access_token) bits.push("access_token 有");
-  if (next.refresh_token) bits.push("refresh_token 有");
-  notifyUser(
-    ctx,
-    "星驰Token已抓取 " + VERSION,
-    email + " 登录态已保存（" + bits.join(" / ") + "）\n" +
-      "签到脚本首次运行时会主动轮换令牌，此后浏览器退出也不影响签到。"
-  );
+  if (firstCapture || freshLoginAfterTakeover) {
+    var bits = [];
+    if (next.access_token) bits.push("access_token 有");
+    if (next.refresh_token) bits.push("refresh_token 有");
+    notifyUser(
+      ctx,
+      "星驰Token已抓取 " + VERSION,
+      email + " 登录态已保存（" + bits.join(" / ") + "）。后续令牌轮换静默更新；签到脚本接管后会自动停止抓取。"
+    );
+  }
   return { changed: true, email: email };
 }
 

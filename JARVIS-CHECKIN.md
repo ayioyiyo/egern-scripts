@@ -1,39 +1,41 @@
 # Jarvis 公益站每日签到 · Egern
 
-在 iPhone 的 Egern 中定时登录 Jarvis 公益站，检查当天签到状态；未签到时领取每日额度。
+Jarvis 登录现在要求 Turnstile。Egern 脚本不尝试处理验证码：你在手机浏览器正常登录并通过验证，Egern 只捕获本站登录/续期响应中的令牌；签到任务用 refresh token 续期并领取额度。
 
-## 配置
+## 一次性配置
 
-1. 在 Egern 添加定时脚本，Raw URL 为：
-   `https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js`。
-2. 在**这个计划任务**的 `env` 设置中配置账号。只配置全局环境变量或脚本存储变量不会传给计划任务。配置示例：
+1. 将本仓库的 `jarvis-egern.yaml` 合并到 Egern 配置。它包含针对 `jarvisai.to` 的 MITM/HTTP response 捕获和每日计划任务。
+2. 在 Egern 启用 HTTPS MITM，并安装、信任 Egern 证书。如果证书已为其他捕获脚本配置，只需确认 MITM 范围也包括 `jarvisai.to`。
+3. 在计划任务的 `env` 中填邮箱（不用填写密码）：
 
    ```yaml
-   scriptings:
-     - schedule:
-         name: "Jarvis 签到"
-         cron: "10 9 * * *"
-         script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js"
-         timeout: 120
-         env:
-           JARVIS_EMAIL_1: "邮箱1"
-           JARVIS_PASSWORD_1: "密码1"
-           JARVIS_EMAIL_2: "邮箱2"
-           JARVIS_PASSWORD_2: "密码2"
+   env:
+     JARVIS_EMAIL_1: "第一个账号邮箱"
+     JARVIS_EMAIL_2: "第二个账号邮箱"
    ```
 
-   单账号只设置 `_1` 两项。每个账号使用独立变量，避免密码中的逗号或冒号被当作分隔符。旧格式 `JARVIS_ACCOUNTS: "邮箱1:密码1,邮箱2:密码2"` 仍兼容。环境变量放在 `schedule` 项目下，不要写到 GitHub 文件或公开配置中。
-3. 添加直连规则：`DOMAIN-SUFFIX,jarvisai.to,DIRECT`，并确保它排在代理规则之前。
-4. 保存后手动运行一次；正常时会显示今日已签到或签到结果。确认后保留每天 09:10 的计划。
+   单账号只留 `_1`。变量必须放在这个 `schedule` 项下。
+4. 添加直连规则：`DOMAIN-SUFFIX,jarvisai.to,DIRECT`。Egern 需要保持运行并启用配置。
+5. 在 Egern 已启用的情况下，用 iPhone Safari 打开 `https://jarvisai.to/custom/perks`，逐个账号正常登录并完成 Turnstile。每个账号首次捕获成功会提示一次，令牌不会显示在通知或日志里。
+6. 手动运行「Jarvis 每日签到」。首次成功刷新后，签到任务会接管新的 refresh-token 链；浏览器后续令牌更新静默处理，接管后不再捕获该账号的浏览器刷新。以后如果会话失效，重新在 Safari 登录即可重新捕获。
 
-## 行为
+## 计划任务
 
-- 使用邮箱和密码调用站点登录 API。
-- 先读取 perks 状态；当天已签到则跳过。
-- 仅在当天尚未签到时调用领取接口。
-- 顺序处理多个账号；单个账号失败不会阻止后续账号。
-- 运行日志显示账号序号、签到状态或简短错误说明；密码、访问令牌会屏蔽，邮箱也会从错误文本中移除。
+`jarvis-egern.yaml` 默认每天 09:10 运行，超时 120 秒。Raw 脚本分别是：
 
-> Jarvis 页面说明：同一人只保留最早注册的账号，后注册账号可能停用。请仅添加符合站点规则的账号。
+- 捕获：`https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_capture.js`
+- 签到：`https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js`
 
-脚本文件：[`jarvis_checkin.js`](./jarvis_checkin.js)
+## 行为与隐私
+
+- 每个账号独立存储在 Egern 本机脚本存储。
+- 每次签到先轮换 refresh token 并立刻落库，再查询当天状态；已签到就跳过，未签到才领取。
+- 捕获脚本仅处理 Jarvis `/api/v1/auth/login` 与 `/auth/refresh` 响应。首次捕获每账号通知一次；轮换时静默更新。签到端接管后忽略浏览器刷新，手动重新登录仍可重新捕获。
+- 账号密码不需要放进 Egern 任务变量，也不应放进 GitHub；任务变量只填邮箱。
+- Jarvis 说明同一人只保留最早注册的账号，后注册账号可能停用。请只配置符合站点规则的账号。
+
+## 单独脚本
+
+- [`jarvis_capture.js`](./jarvis_capture.js)
+- [`jarvis_checkin.js`](./jarvis_checkin.js)
+- [`jarvis-egern.yaml`](./jarvis-egern.yaml)

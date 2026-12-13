@@ -26,7 +26,7 @@ scriptings:
   - http_request:
       name: "星驰API 令牌抓取（请求） v11"
       match: "^https://(api\\.)?xingchiapi\\.com/api/v1/"
-      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/xingchi_capture.js"
+      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/xingchi_capture.js?v=12"
       body_required: false
       timeout: 10
 
@@ -34,7 +34,7 @@ scriptings:
   - http_response:
       name: "星驰API 令牌抓取（响应） v11"
       match: "^https://(api\\.)?xingchiapi\\.com/api/v1/auth/"
-      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/xingchi_capture.js"
+      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/xingchi_capture.js?v=12"
       body_required: true
       timeout: 10
 
