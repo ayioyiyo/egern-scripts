@@ -1,0 +1,2 @@
+
+- 2026-12-13 | commit `d390437` (includes Jarvis capture flow from `fe1f14d`) | `git diff --check` PASS; public Raw fetch: Jarvis capture 200 / 4651 bytes, Jarvis check-in 200 / 5258 bytes, Xingchi capture v12 200 / 12778 bytes. Static inspection confirms Jarvis refresh rotation is persisted before check-in, capture notifications are one-time per account, and Xingchi capture stops processing browser refresh after check-in takeover. Egern runtime login/check-in was not run; it requires the user's iPhone, trusted MITM certificate, and a real Turnstile-completed browser login.
