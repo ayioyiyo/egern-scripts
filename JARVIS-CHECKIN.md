@@ -4,7 +4,9 @@
 
 ## 配置
 
-2. 在**这个计划任务**的 `env` 设置中加入 `JARVIS_ACCOUNTS`。只配置全局环境变量或脚本存储变量不会传给计划任务。配置示例：
+1. 在 Egern 添加定时脚本，Raw URL 为：
+   `https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js`。
+2. 在**这个计划任务**的 `env` 设置中配置账号。只配置全局环境变量或脚本存储变量不会传给计划任务。配置示例：
 
    ```yaml
    scriptings:
@@ -14,10 +16,13 @@
          script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js"
          timeout: 120
          env:
-           JARVIS_ACCOUNTS: "你的邮箱:你的密码"
+           JARVIS_EMAIL_1: "邮箱1"
+           JARVIS_PASSWORD_1: "密码1"
+           JARVIS_EMAIL_2: "邮箱2"
+           JARVIS_PASSWORD_2: "密码2"
    ```
 
-   两个账号时，`JARVIS_ACCOUNTS` 的值格式是 `邮箱1:密码1,邮箱2:密码2`。环境变量放在 `schedule` 项目下，不要写到仓库文件或公开配置中。
+   单账号只设置 `_1` 两项。每个账号使用独立变量，避免密码中的逗号或冒号被当作分隔符。旧格式 `JARVIS_ACCOUNTS: "邮箱1:密码1,邮箱2:密码2"` 仍兼容。环境变量放在 `schedule` 项目下，不要写到 GitHub 文件或公开配置中。
 3. 添加直连规则：`DOMAIN-SUFFIX,jarvisai.to,DIRECT`，并确保它排在代理规则之前。
 4. 保存后手动运行一次；正常时会显示今日已签到或签到结果。确认后保留每天 09:10 的计划。
 
