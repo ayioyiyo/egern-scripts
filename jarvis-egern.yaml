@@ -1,5 +1,5 @@
 name: "Jarvis 公益站自动签到"
-description: "浏览器正常登录并通过 Turnstile 后，由 Egern 捕获本机令牌并自动签到"
+description: "浏览器正常登录并通过 Turnstile 后，Egern 捕获并续用本机令牌"
 author: "ayioyiyo"
 homepage: "https://github.com/ayioyiyo/egern-scripts"
 icon: "checkmark.circle.fill"
@@ -12,18 +12,19 @@ http_captures:
   - "jarvisai.to"
 
 scriptings:
-  # 浏览器登录/续期响应：仅将 token 保存至 Egern 本机脚本存储，不记录到日志
+  # Capture and schedule MUST use the exact same script_url and local storage namespace.
   - http_response:
       name: "Jarvis 登录令牌捕获"
-      match: "^https://jarvisai\\.to/api/v1/auth/(login|refresh)(\\?.*)?$"
-      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_capture.js?v=turnstile1"
+      match: "^https://jarvisai\\.to/api/v1/auth/"
+      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js?v=20261214-1"
       body_required: true
-      timeout: 10
+      max_size: 1048576
+      timeout: 15
 
   - schedule:
       name: "Jarvis 每日签到"
       cron: "10 9 * * *"
-      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js?v=turnstile1"
+      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js?v=20261214-1"
       timeout: 120
       env:
         JARVIS_EMAIL_1: "在这里填第一个账号邮箱"
