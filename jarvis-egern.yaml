@@ -1,5 +1,5 @@
 name: "Jarvis 公益站自动签到"
-description: "浏览器正常登录并通过 Turnstile 后，Egern 捕获并续用本机令牌"
+description: "手机网络账号密码直登签到；被 Turnstile 拦时回落到浏览器捕获的令牌"
 author: "ayioyiyo"
 homepage: "https://github.com/ayioyiyo/egern-scripts"
 icon: "checkmark.circle.fill"
@@ -12,11 +12,12 @@ http_captures:
   - "jarvisai.to"
 
 scriptings:
-  # Capture and schedule MUST use the exact same script_url and local storage namespace.
+  # 可选兜底：密码登录被 Turnstile 拦住时，用浏览器正常登录一次让这里捕获令牌。
+  # 捕获与签到必须使用同一个 script_url，才能共用本机令牌存储。
   - http_response:
-      name: "Jarvis 登录令牌捕获"
+      name: "Jarvis 登录令牌捕获（可选兜底）"
       match: "^https://jarvisai\\.to/api/v1/auth/"
-      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js?v=20261214-1"
+      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js?v=20261214-2"
       body_required: true
       max_size: 1048576
       timeout: 15
@@ -24,8 +25,11 @@ scriptings:
   - schedule:
       name: "Jarvis 每日签到"
       cron: "10 9 * * *"
-      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js?v=20261214-1"
+      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/jarvis_checkin.js?v=20261214-2"
       timeout: 120
       env:
-        JARVIS_EMAIL_1: "在这里填第一个账号邮箱"
-        JARVIS_EMAIL_2: "在这里填第二个账号邮箱"
+        # 填写账号密码即可直接签到；不需要 MITM 也能工作。
+        JARVIS_EMAIL_1: "第一个账号邮箱"
+        JARVIS_PASSWORD_1: "第一个账号密码"
+        JARVIS_EMAIL_2: "第二个账号邮箱"
+        JARVIS_PASSWORD_2: "第二个账号密码"
