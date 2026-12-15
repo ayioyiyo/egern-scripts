@@ -9,8 +9,11 @@ scriptings:
   - schedule:
       name: "Solare 手动签到提醒"
       cron: "10 9,21 * * *"
-      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/solare_manual_notice.js?v=20261215-1"
+      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/solare_manual_notice.js?v=20261215-2"
       timeout: 30
       env:
         SOLARE_SAFARI_ACCOUNT: "zhuceyong55"
         SOLARE_ALOOK_ACCOUNT: "ayioyayo"
+        # 可选：改跳转目标。默认系统浏览器开 /store；
+        # 想唤 Alook 可填 "alook://https%3A%2F%2Fme.solare.cc%2Fstore"（需在真机确认能被接管）
+        # SOLARE_NOTICE_URL: "https://me.solare.cc/store"

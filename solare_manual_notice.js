@@ -1,36 +1,37 @@
 /**
- * Solare 手动签到提醒 · Egern 定时脚本 v3
+ * Solare 手动签到提醒 · Egern 定时脚本 v4
  * 站点：https://me.solare.cc
  *
- * 背景：Solare 已在「领取每日奖励」时加 hCaptcha 真人校验，脚本里的接口签到
- * （POST /api/billing/daily）必定被拦，继续自动签到只会产生红色「签到失败」。
+ * 为什么是提醒而不是签到：
+ *   Solare 领取每日奖励前加了 hCaptcha 真人校验，脚本直连
+ *   POST /api/billing/daily 必定返回
+ *   “Please complete a quick security check to continue.”
+ *   网页通过的验证码不会传给脚本，所以自动签到只能改回手动。
  *
- * 本脚本不再尝试领取任何 Sun，只做三件事：
- *   1) 用只读的 /api/session 看一眼当天是否已经领过（未登录也能跑，仅作提示）；
- *   2) 发一条提醒通知，点开即进入签到页；
- *   3) 输出两号该用哪个浏览器，方便你照着手动签。
+ * 本脚本只做提醒与跳转，不登录、不领取：
+ *   1) 只读 GET /api/session（未登录也合法），拿当前浏览器里是哪个号、多少 Sun；
+ *   2) 发一条通知，写明 Safari 开哪个号、Alook 开哪个号；
+ *   3) action.openUrl 打开签到页。
  *
- * 建议的分工（用户名映射可在 env 里改）：
- *   - 主号 zhuceyong55  → Safari
- *   - 新号 ayioyayo     → Alook
- * 用一个浏览器前台开一个号、另一个浏览器开另一个号，两个号各自过验证码，互不顶掉登录。
+ * 跳转目标（可调）：
+ *   SOLARE_NOTICE_URL 默认 https://me.solare.cc/store（系统浏览器 / Safari）。
+ *   想改成唤起 Alook，可填 alook://https%3A%2F%2Fme.solare.cc%2Fstore，
+ *   但能否被 Alook 正确接管取决于该 App 的 scheme 与 iOS 授权，
+ *   未在设备上核实前建议保持默认。
  *
  * 用法（Profile.yaml → scriptings）：
  *   - schedule:
  *       name: "Solare 手动签到提醒"
  *       cron: "10 9,21 * * *"
- *       script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/solare_manual_notice.js?v=20261215-1"
+ *       script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/solare_manual_notice.js?v=20261215-2"
  *       timeout: 30
  *       env:
  *         SOLARE_SAFARI_ACCOUNT: "zhuceyong55"
  *         SOLARE_ALOOK_ACCOUNT: "ayioyayo"
- * 不需要 SOLARE_ACCOUNTS 密码，也不会向站点发送登录请求。
- *
- * 通知需 App 能弹；Egern 脚本每次运行只在有返回值时显示结果，
- * 所以这里始终返回 true，避免再把提醒显示成「失败」。
+ * 不需要密码，也不需要 MITM；solare.cc 仍然要 DIRECT（住宅 IP 才不被风控）。
  */
 
-const VERSION = "v3";
+const VERSION = "v4";
 const STORE_URL = "https://me.solare.cc/store";
 const SESSION_URL = "https://me.solare.cc/api/session";
 const UA =
@@ -74,7 +75,7 @@ function notify(ctx, title, body, subtitle, actionUrl) {
   console.log(title + " | " + body);
 }
 
-/** 只读看一眼游客/当前会话；失败不影响提醒。 */
+/** 只读查看当前浏览器会话；失败不影响提醒 */
 async function peek(ctx) {
   try {
     if (!(ctx && ctx.http && typeof ctx.http.get === "function")) return null;
@@ -89,7 +90,7 @@ async function peek(ctx) {
   return null;
 }
 
-function clock(ctx) {
+function session(ctx) {
   try {
     const h = new Date().getHours();
     return h < 15 ? "上午场" : "晚间场";
@@ -101,26 +102,27 @@ function clock(ctx) {
 export default async function (ctx) {
   const safariAcc = envOf(ctx, "SOLARE_SAFARI_ACCOUNT") || "zhuceyong55";
   const alookAcc = envOf(ctx, "SOLARE_ALOOK_ACCOUNT") || "ayioyayo";
+  const target = envOf(ctx, "SOLARE_NOTICE_URL") || STORE_URL;
   const who = await peek(ctx);
 
   const lines = [
-    "两个号都点 Claim 并过验证码：",
+    "两个号各点 Claim 并过验证码：",
     "• Safari：" + safariAcc,
     "• Alook：" + alookAcc,
   ];
   if (who && who.username) {
     lines.push("当前浏览器：" + who.username + "（" + who.sun + " Sun）");
   }
-  lines.push("脚本不再自动签到，点通知打开签到页。");
+  lines.push("脚本不再自动签到；点通知打开签到页。");
 
   notify(
     ctx,
-    "Solare 手动签到 · " + clock(ctx),
+    "Solare 手动签到 · " + session(ctx),
     lines.join("\n"),
     "hCaptcha 需真人验证，请手动领取",
-    STORE_URL
+    target
   );
 
-  // 始终返回 true：提醒任务没有“失败”这回事
+  // 提醒任务没有“失败”这一说
   return true;
 }
