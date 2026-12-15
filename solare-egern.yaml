@@ -1,0 +1,16 @@
+name: "Solare 手动签到提醒"
+description: "hCaptcha 需真人验证：脚本只提醒，不再尝试自动领取；主号走 Safari，新号走 Alook"
+author: "ayioyiyo"
+homepage: "https://github.com/ayioyiyo/egern-scripts"
+icon: "bell.badge.fill"
+
+scriptings:
+  # 只发提醒，不登录、不领 Sun。点通知直接打开 /store 签到页。
+  - schedule:
+      name: "Solare 手动签到提醒"
+      cron: "10 9,21 * * *"
+      script_url: "https://raw.githubusercontent.com/ayioyiyo/egern-scripts/main/solare_manual_notice.js?v=20261215-1"
+      timeout: 30
+      env:
+        SOLARE_SAFARI_ACCOUNT: "zhuceyong55"
+        SOLARE_ALOOK_ACCOUNT: "ayioyayo"
